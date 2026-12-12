@@ -73,6 +73,7 @@ struct Message: Identifiable {
         local = row.str("local_id")
         sender = row.str("sender_id")
         var seconds = Double(row.str("send_time")) ?? 0
+        if !seconds.isFinite { seconds = 0 }
         while seconds > 99_999_999_999 { seconds /= 1000 }
         date = seconds > 0 ? Date(timeIntervalSince1970: seconds) : nil
         switch row.str("message_type") {

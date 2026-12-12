@@ -13,7 +13,7 @@ app=Payload/Yunjian.app
 ditto device/Build/Products/Release-iphoneos/Yunjian.app "$app"
 test -s "$app/protocol.properties"
 test -s "$app/Assets.car"
-lipo -verify_arch arm64 "$app/Yunjian"
+lipo "$app/Yunjian" -verify_arch arm64
 plutil -lint "$app/Info.plist"
 ditto -c -k --keepParent Payload Yunjian.ipa
 unzip -tq Yunjian.ipa

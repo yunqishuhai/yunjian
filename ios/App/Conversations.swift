@@ -179,6 +179,7 @@ struct ThreadView: View {
         guard !sending, !trimmed.isEmpty else { return }
         let text = trimmed
         let local = UUID().uuidString.lowercased()
+        pending = nil
         sending = true
         sendNotice = "正在发送…"
         Task {

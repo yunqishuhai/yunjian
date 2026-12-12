@@ -31,7 +31,6 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try challenge.header("{}"))
         XCTAssertThrowsError(try Challenge(input.replacingOccurrences(of:"sample",with:"</script>")))
     }
-}
     func testDayJumpUsesFirstMessageAndExclusiveEnd() {
         let day = DateInterval(start: Date(timeIntervalSince1970: 1000), duration: 100)
         let before = Message(["message_id":"1", "send_time":999])
@@ -50,4 +49,4 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Reading.clean("   "), "")
         XCTAssertEqual(Reading.clean(String(repeating: "🌙", count: 33)).count, 32)
     }
-
+}

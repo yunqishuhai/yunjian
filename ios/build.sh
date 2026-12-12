@@ -2,8 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 icon=Assets.xcassets/AppIcon.appiconset
-mkdir -p "$icon" build/Payload
-sips -s format png -z 1024 1024 ../app/src/main/res/drawable-nodpi/yunjian_icon.webp --out "$icon/Icon.png"
+login=Assets.xcassets/LoginIcon.imageset
+source_icon=../app/src/main/res/drawable-nodpi/yunjian_icon.webp
+mkdir -p "$icon" "$login" build/Payload
+sips -s format png -z 1024 1024 "$source_icon" --out "$icon/Icon.png"
+sips -s format png -z 240 240 "$source_icon" --out "$login/LoginIcon.png"
+echo '{"images":[{"filename":"LoginIcon.png","idiom":"universal","scale":"1x"}],"info":{"author":"xcode","version":1}}' > "$login/Contents.json"
 echo '{"info":{"author":"xcode","version":1}}' > Assets.xcassets/Contents.json
 echo '{"images":[{"filename":"Icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > "$icon/Contents.json"
 xcodegen generate

@@ -21,7 +21,11 @@ struct Login: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    Image(systemName: "cloud.fill").font(.system(size: 54)).foregroundStyle(.blue.gradient)
+                    Image("LoginIcon")
+                        .resizable().scaledToFill()
+                        .frame(width: 80, height: 80)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .accessibilityHidden(true)
                     Text("云笺").font(.largeTitle.bold())
                     Picker("登录方式", selection: $scan) {
                         Text("手机号登录").tag(false)

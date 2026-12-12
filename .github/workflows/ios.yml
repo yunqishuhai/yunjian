@@ -1,0 +1,28 @@
+name: iOS preview
+on:
+  push:
+    paths: ['ios/**', '.github/workflows/ios.yml', 'protocol.properties', '**/yunjian_icon.webp']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: swift test
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - run: bash build.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: yunjian-ios-unsigned
+          path: ios/build/Yunjian.ipa
+          if-no-files-found: error
+          retention-days: 7
+      - run: bash smoke.sh

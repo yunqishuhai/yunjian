@@ -100,7 +100,7 @@ class ChatRepository(val context: Context, val store: SessionStore, val api: Miy
                 IncomingPolicy.newest(account.aid, priorChats[chat.id], chat, inserted, initialized)?.let { message ->
                     notifications += chat to message
                     if (session()?.aid == account.aid && IncomingPolicy.show(store.backgroundSync, foreground, activeChat, chat.id, database.muted(account.aid,chat.id)))
-                        this@ChatRepository.notifications.post(account.aid, chat, message)
+                        this@ChatRepository.notifications.post(account.aid, chat.copy(remark = priorChats[chat.id]?.remark.orEmpty()), message)
                 }
                 if (IncomingPolicy.markRead(foreground,activeChat,chat.id) && chat.unread > 0) runCatching { api.clearUnread(account, chat.id) }
             }
@@ -144,7 +144,41 @@ class ChatRepository(val context: Context, val store: SessionStore, val api: Miy
             progress(loaded,false); delay(120)
         }
     }
-    suspend fun older(chatId: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun locateDay(accountId: String, chat: String, date: String, progress: (Int) -> Unit): String? {
+        val account = session()?.takeIf { it.aid == accountId } ?: throw ApiFailure(-100)
+        val bounds = HistoryDates.range(date, date)
+        val start = requireNotNull(bounds.first)
+        val end = requireNotNull(bounds.second)
+        val visited = mutableSetOf<String>()
+        var pages = 0
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val done = withContext(Dispatchers.IO) {
+                    database.reachedDay(accountId,chat,start) || database.cursor(accountId,chat)?.second == true
+                }
+                if (done) return withContext(Dispatchers.IO) { database.firstOnDay(accountId,chat,start,end) }
+                if (pages >= 100) throw HistoryLimit()
+                syncMutex.withLock { withContext(Dispatchers.IO) {
+                    check(session()?.aid == accountId)
+                    val previous = database.cursor(accountId,chat)
+                    if (previous?.second == true) return@withContext
+                    val cursor = previous?.first.orEmpty()
+                    check(visited.add(cursor))
+                    val page = api.history(account,chat,cursor)
+                    currentCoroutineContext().ensureActive()
+                    check(session()?.aid == accountId && (page.isLast || page.cursor.isNotBlank() && page.cursor !in visited))
+                    database.saveMessages(accountId,page.messages)
+                    database.cursor(accountId,chat,page.cursor,page.isLast)
+                } }
+                progress(++pages)
+                delay(120)
+            }
+        } finally { if (pages > 0) changed() }
+    }
+    class HistoryLimit : Exception()
+
+    suspend fun older(chatId: String): Boolean = syncMutex.withLock { withContext(Dispatchers.IO) {
         val account = session() ?: return@withContext true
         val previous = database.cursor(account.aid, chatId)
         if (previous?.second == true) return@withContext true
@@ -152,7 +186,7 @@ class ChatRepository(val context: Context, val store: SessionStore, val api: Miy
         if (!page.isLast && page.cursor == previous?.first) throw IOException("History cursor did not advance")
         database.saveMessages(account.aid, page.messages)
         database.cursor(account.aid, chatId, page.cursor, page.isLast); changed(); page.isLast
-    }
+    } }
     fun online(): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true

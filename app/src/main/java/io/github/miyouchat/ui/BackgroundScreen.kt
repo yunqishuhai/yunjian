@@ -65,7 +65,7 @@ import java.io.File
                         FilterChip(selected = conversation,onClick = { conversation = true; model.clearBackgroundError() },label = { Text("仅当前会话") })
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(if (scopeChat == null) "当前账号的默认背景" else "${chat?.name}的聊天背景",style = MaterialTheme.typography.titleMedium)
+                        Text(if (scopeChat == null) "当前账号的默认背景" else "${chat?.displayName}的聊天背景",style = MaterialTheme.typography.titleMedium)
                         Text(if (scopeChat == null) "应用到当前账号的所有会话，单独设置的会话除外。" else if (hasOwnImage) "已为这个会话单独设置背景。" else "当前跟随默认背景。",
                             style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -76,7 +76,7 @@ import java.io.File
                                 Text("背景预览",Modifier.padding(horizontal = 10.dp,vertical = 4.dp),style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Avatar(chat?.name ?: "云笺",chat?.avatar.orEmpty(),30,description = null)
+                                Avatar(chat?.displayName ?: "云笺",chat?.avatar.orEmpty(),30,description = null)
                                 Surface(Modifier.weight(1f,fill = false),shape = RoundedCornerShape(16.dp),color = MaterialTheme.colorScheme.surface) {
                                     Text("把喜欢的风景带进对话",Modifier.padding(horizontal = 14.dp,vertical = 10.dp),style = MaterialTheme.typography.bodyMedium)
                                 }

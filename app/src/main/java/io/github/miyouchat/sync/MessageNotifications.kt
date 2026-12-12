@@ -35,7 +35,7 @@ class MessageNotifications(private val context: Context) {
             .setData(Uri.parse("yunjian://conversation/$identity"))
         val click = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = NotificationCompat.Builder(context,"messages").setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(chat.name).setContentText(MessageCodec.text(message).take(100))
+            .setContentTitle(chat.displayName).setContentText(MessageCodec.text(message).take(100))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setOnlyAlertOnce(false)
             .setContentIntent(click).setCategory(NotificationCompat.CATEGORY_MESSAGE).build()
         runCatching { manager.notify("chat:$identity", 2, notification) }

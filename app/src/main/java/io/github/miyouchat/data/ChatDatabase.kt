@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.io.File
 import org.json.JSONObject
 
-class ChatDatabase(context: Context, name: String = "chat.db") : SQLiteOpenHelper(context, name, null, 3) {
+class ChatDatabase(context: Context, name: String = "chat.db") : SQLiteOpenHelper(context, name, null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE chats (account TEXT NOT NULL, id TEXT NOT NULL, target TEXT, name TEXT, avatar TEXT, preview TEXT, time INTEGER, unread INTEGER, PRIMARY KEY(account,id))")
         db.execSQL("CREATE TABLE messages (account TEXT NOT NULL, key TEXT NOT NULL, id TEXT, local_id TEXT, chat TEXT NOT NULL, sender TEXT, type INTEGER, content TEXT, time INTEGER, delivery TEXT, error TEXT, search_text TEXT NOT NULL DEFAULT '', PRIMARY KEY(account,key))")
@@ -16,13 +16,32 @@ class ChatDatabase(context: Context, name: String = "chat.db") : SQLiteOpenHelpe
         db.execSQL("CREATE TABLE cursors (account TEXT, chat TEXT, cursor TEXT, is_last INTEGER, PRIMARY KEY(account,chat))")
         createImageJobs(db)
         createHistorySettings(db)
+        createRemarks(db)
     }
+    private fun createRemarks(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS remarks (account TEXT NOT NULL, chat TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(account,chat))")
+    }
+    @Synchronized fun setRemark(account: String, chat: String, value: String) {
+        val text = value.trim()
+        require(text.codePointCount(0, text.length) <= 32)
+        if (text.isEmpty()) writableDatabase.delete("remarks","account=? AND chat=?",arrayOf(account,chat))
+        else writableDatabase.execSQL("INSERT OR REPLACE INTO remarks(account,chat,value) VALUES(?,?,?)", arrayOf(account,chat,text))
+    }
+    @Synchronized fun firstOnDay(account: String, chat: String, start: Long, end: Long): String? =
+        readableDatabase.rawQuery("SELECT key FROM messages WHERE account=? AND chat=? AND time>=? AND time<? AND id<>'' ORDER BY time,key LIMIT 1",
+            arrayOf(account,chat,start.toString(),end.toString())).use { if (it.moveToFirst()) it.getString(0) else null }
+
+    @Synchronized fun reachedDay(account: String, chat: String, start: Long): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM messages WHERE account=? AND chat=? AND time>0 AND time<=? AND id<>'' LIMIT 1",
+            arrayOf(account,chat,start.toString())).use { it.moveToFirst() }
+
     private fun createImageJobs(db: SQLiteDatabase) { db.execSQL("CREATE TABLE IF NOT EXISTS image_jobs (account TEXT NOT NULL, local_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(account,local_id))") }
     private fun createHistorySettings(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS chat_options (account TEXT NOT NULL, chat TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account,chat))")
         db.execSQL("CREATE TABLE IF NOT EXISTS sync_state (account TEXT PRIMARY KEY, initialized INTEGER NOT NULL)")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 4) createRemarks(db)
         if (oldVersion < 2) createImageJobs(db)
         if (oldVersion < 3) {
             createHistorySettings(db)
@@ -72,8 +91,8 @@ class ChatDatabase(context: Context, name: String = "chat.db") : SQLiteOpenHelpe
             }, SQLiteDatabase.CONFLICT_REPLACE) }; db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
-    @Synchronized fun chats(account: String): List<Chat> = readableDatabase.rawQuery("SELECT c.*,COALESCE(o.pinned,0),COALESCE(o.muted,0) FROM chats c LEFT JOIN chat_options o ON c.account=o.account AND c.id=o.chat WHERE c.account=? ORDER BY COALESCE(o.pinned,0) DESC,c.time DESC", arrayOf(account)).use { c ->
-        buildList { while (c.moveToNext()) add(Chat(c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getLong(6), c.getInt(7), c.getInt(8) == 1, c.getInt(9) == 1)) }
+    @Synchronized fun chats(account: String): List<Chat> = readableDatabase.rawQuery("SELECT c.*,COALESCE(o.pinned,0),COALESCE(o.muted,0),COALESCE(r.value,'') FROM chats c LEFT JOIN remarks r ON c.account=r.account AND c.id=r.chat LEFT JOIN chat_options o ON c.account=o.account AND c.id=o.chat WHERE c.account=? ORDER BY COALESCE(o.pinned,0) DESC,c.time DESC", arrayOf(account)).use { c ->
+        buildList { while (c.moveToNext()) add(Chat(c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getLong(6), c.getInt(7), c.getInt(8) == 1, c.getInt(9) == 1, c.getString(10))) }
     }
     @Synchronized fun saveMessages(account: String, messages: List<Message>): List<Message> {
         val db = writableDatabase; val inserted = mutableListOf<Message>(); db.beginTransaction()
@@ -116,7 +135,7 @@ class ChatDatabase(context: Context, name: String = "chat.db") : SQLiteOpenHelpe
     }
     @Synchronized fun search(account: String, filter: HistoryFilter, cursor: SearchCursor? = null, limit: Int = 50): SearchPage {
         val (where, args) = selection(account, filter, cursor)
-        val hits = readableDatabase.rawQuery("SELECT m.id,m.local_id,m.chat,m.sender,m.type,m.content,m.time,m.delivery,m.error,COALESCE(c.name,'会话') FROM messages m LEFT JOIN chats c ON c.account=m.account AND c.id=m.chat WHERE $where ORDER BY m.time DESC,m.key DESC LIMIT ${(limit.coerceIn(1, 200) + 1)}", args).use { c ->
+        val hits = readableDatabase.rawQuery("SELECT m.id,m.local_id,m.chat,m.sender,m.type,m.content,m.time,m.delivery,m.error,COALESCE(r.value,c.name,'会话') FROM messages m LEFT JOIN remarks r ON m.account=r.account AND m.chat=r.chat LEFT JOIN chats c ON c.account=m.account AND c.id=m.chat WHERE $where ORDER BY m.time DESC,m.key DESC LIMIT ${(limit.coerceIn(1, 200) + 1)}", args).use { c ->
             buildList { while (c.moveToNext()) add(SearchHit(Message(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getInt(4),c.getString(5),c.getLong(6),Delivery.valueOf(c.getString(7)),c.getString(8)),c.getString(9))) }
         }
         val page = hits.take(limit.coerceIn(1,200))
@@ -124,7 +143,7 @@ class ChatDatabase(context: Context, name: String = "chat.db") : SQLiteOpenHelpe
     }
     @Synchronized fun coverage(account: String): List<HistoryCoverage> = chats(account).map { chat ->
         val count = readableDatabase.rawQuery("SELECT COUNT(*) FROM messages WHERE account=? AND chat=?", arrayOf(account,chat.id)).use { it.moveToFirst(); it.getInt(0) }
-        HistoryCoverage(chat.id, chat.name, count, cursor(account,chat.id)?.second == true)
+        HistoryCoverage(chat.id, chat.displayName, count, cursor(account,chat.id)?.second == true)
     }
     /** Consistent, bounded-memory snapshot stays in the app's private cache. No credentials. */
     @Synchronized fun exportSnapshot(account: String, filter: HistoryFilter, target: File, check: () -> Unit = {}): Int {
@@ -147,7 +166,7 @@ class ChatDatabase(context: Context, name: String = "chat.db") : SQLiteOpenHelpe
     }
     @Synchronized fun clearAccount(account: String) {
         writableDatabase.beginTransaction()
-        try { for (table in listOf("chats", "messages", "cursors", "image_jobs", "chat_options", "sync_state")) writableDatabase.delete(table, "account=?", arrayOf(account)); writableDatabase.setTransactionSuccessful() }
+        try { for (table in listOf("chats", "messages", "cursors", "image_jobs", "chat_options", "sync_state", "remarks")) writableDatabase.delete(table, "account=?", arrayOf(account)); writableDatabase.setTransactionSuccessful() }
         finally { writableDatabase.endTransaction() }
     }
 }

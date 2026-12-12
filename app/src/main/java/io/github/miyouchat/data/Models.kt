@@ -5,7 +5,10 @@ import java.security.MessageDigest
 
 data class Session(val aid: String, val mid: String, val stoken: String, val deviceId: String)
 data class Chat(val id: String, val targetUid: String, val name: String, val avatar: String,
-                val preview: String, val updatedAt: Long, val unread: Int, val pinned: Boolean = false, val muted: Boolean = false)
+                val preview: String, val updatedAt: Long, val unread: Int, val pinned: Boolean = false, val muted: Boolean = false,
+                val remark: String = "") {
+    val displayName: String get() = remark.ifBlank { name }
+}
 enum class Delivery { SENT, SENDING, FAILED, UNCERTAIN, REVIEW, REJECTED }
 data class Message(val id: String, val localId: String, val chatId: String, val senderId: String,
                    val type: Int, val content: String, val time: Long,

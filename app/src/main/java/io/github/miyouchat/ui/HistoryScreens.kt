@@ -60,10 +60,10 @@ private fun whenText(time: Long) = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm
                 OutlinedTextField(keyword,{ keyword = it },Modifier.fillMaxWidth().padding(horizontal = 16.dp),label = { Text("关键词") },singleLine = true,
                     trailingIcon = { if (keyword.isNotEmpty()) IconButton(onClick = { keyword = "" }) { Icon(Icons.Outlined.Close,"清空关键词") } })
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { TextButton(onClick = { scopeMenu = true }) { Text(state.chats.firstOrNull { it.id == scope }?.name ?: "全部会话",maxLines = 1,overflow = TextOverflow.Ellipsis) }
+                    Box(Modifier.weight(1f)) { TextButton(onClick = { scopeMenu = true }) { Text(state.chats.firstOrNull { it.id == scope }?.displayName ?: "全部会话",maxLines = 1,overflow = TextOverflow.Ellipsis) }
                         DropdownMenu(scopeMenu,{ scopeMenu = false }) {
                             DropdownMenuItem({ Text("全部会话") },{ scope = ""; scopeMenu = false })
-                            state.chats.forEach { chat -> DropdownMenuItem({ Text(chat.name) },{ scope = chat.id; scopeMenu = false }) }
+                            state.chats.forEach { chat -> DropdownMenuItem({ Text(chat.displayName) },{ scope = chat.id; scopeMenu = false }) }
                         }
                     }
                     Text("仅搜索本机缓存",fontSize = 12.sp,color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -173,7 +173,7 @@ private fun whenText(time: Long) = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm
                 items(state.chats,key = { it.id }) { chat ->
                     Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(chat.id in selected,{ checked -> selected = if (checked) selected + chat.id else selected - chat.id },enabled = !archive.running)
-                        Text(chat.name,Modifier.weight(1f),maxLines = 2,overflow = TextOverflow.Ellipsis)
+                        Text(chat.displayName,Modifier.weight(1f),maxLines = 2,overflow = TextOverflow.Ellipsis)
                     }
                 }
                 dateError?.let { error -> item { Text(error,color = MaterialTheme.colorScheme.error) } }

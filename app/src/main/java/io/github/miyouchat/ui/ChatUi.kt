@@ -84,6 +84,9 @@ import java.util.Locale
     var updates by rememberSaveable { mutableStateOf(false) }
     var themes by rememberSaveable { mutableStateOf(false) }
     var mediaMenu by remember { mutableStateOf(false) }
+    var calendar by remember(state.accountId,state.active?.id) { mutableStateOf(false) }
+    var selectedDate by rememberSaveable(state.accountId,state.active?.id) { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var editing by remember(state.accountId,state.active?.id) { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
     val context = LocalContext.current
     LaunchedEffect(state.loggedIn) { if (!state.loggedIn) drawer.close() }
@@ -105,6 +108,13 @@ import java.util.Locale
         }
     }
     YunjianTheme(appearance) {
+        state.active?.let { chat ->
+            if (calendar) JumpCalendar(selectedDate, { calendar = false }) { date ->
+                selectedDate = date
+                model.jumpToDate(date)
+            }
+            if (editing) RemarkDialog(chat, { editing = false }) { model.setRemark(chat,it,state.accountId) }
+        }
         ModalNavigationDrawer(drawerState = drawer,gesturesEnabled = state.loggedIn && (state.active == null || drawer.isOpen),drawerContent = {
             ModalDrawerSheet(Modifier.fillMaxHeight().width((LocalConfiguration.current.screenWidthDp.dp - 48.dp).coerceIn(240.dp,360.dp)),drawerContainerColor = MaterialTheme.colorScheme.surface) {
                 if (state.loggedIn) SettingsContent(state,model,
@@ -119,15 +129,38 @@ import java.util.Locale
             Scaffold(containerColor = Color.Transparent, snackbarHost = { SnackbarHost(snack) },
                 topBar = {
                     if (state.loggedIn) TopAppBar(title = {
-                        Text(state.active?.name ?: "云笺",fontSize = if (state.active == null) 23.sp else 18.sp,
-                            fontWeight = FontWeight.SemiBold,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                        val active = state.active
+                        if (active == null) Text("云笺",fontSize = 23.sp,fontWeight = FontWeight.SemiBold)
+                        else Column(Modifier.heightIn(min = 48.dp).clickable(onClickLabel = "联系人备注") { editing = true },
+                            verticalArrangement = Arrangement.Center) {
+                            Text(active.displayName,fontSize = 18.sp,fontWeight = FontWeight.SemiBold,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                            if (active.remark.isNotBlank()) Text(active.name,style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                        }
                     }, navigationIcon = {
                         if (state.active != null) IconButton(onClick = model::back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回聊天列表") }
                         else IconButton(onClick = ::openSettings) { Icon(Icons.Outlined.Menu,"打开侧栏") }
                     }, actions = {
                         IconButton(onClick = model::openHistory) { Icon(Icons.Outlined.Search, "搜索聊天记录") }
-                        IconButton(onClick = { model.refresh() }, enabled = !state.busy) { Icon(Icons.Outlined.Refresh, "刷新消息") }
-                        if (state.active != null) IconButton(onClick = ::openSettings) { Icon(Icons.Outlined.MoreVert,"打开侧栏") }
+                        if (state.active != null) IconButton(onClick = { calendar = true }, enabled = state.jumpPages == null) {
+                            Icon(Icons.Outlined.CalendarMonth, "按日期跳转")
+                        }
+                        if (state.active == null) {
+                            IconButton(onClick = { model.refresh() }, enabled = !state.busy) { Icon(Icons.Outlined.Refresh, "刷新消息") }
+                        } else {
+                            var menu by remember(state.active?.id) { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert,"更多会话操作") }
+                                DropdownMenu(expanded = menu,onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("联系人备注") },leadingIcon = { Icon(Icons.Outlined.Edit,null) },
+                                        onClick = { menu = false; editing = true })
+                                    DropdownMenuItem(text = { Text("刷新消息") },leadingIcon = { Icon(Icons.Outlined.Refresh,null) },
+                                        enabled = !state.busy, onClick = { menu = false; model.refresh() })
+                                    DropdownMenuItem(text = { Text("打开侧栏") },leadingIcon = { Icon(Icons.Outlined.Menu,null) },
+                                        onClick = { menu = false; openSettings() })
+                                }
+                            }
+                        }
                     }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface))
                 }) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize()) {
@@ -189,26 +222,26 @@ import java.util.Locale
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 28.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(painterResource(io.github.miyouchat.R.drawable.yunjian_icon), "云笺图标", Modifier.size(80.dp).clip(RoundedCornerShape(22.dp)))
         Spacer(Modifier.height(20.dp)); Text("云笺", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text("登录米游社，继续你的对话", Modifier.padding(top = 8.dp, bottom = 28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TabRow(tab, containerColor = Color.Transparent) {
+        Verse(centered = true)
+        PrimaryTabRow(tab, containerColor = Color.Transparent) {
             Tab(tab == 0, onClick = { tab = 0 }, text = { Text("短信登录") })
             Tab(tab == 1, onClick = { model.smsLogin.reset(); code = ""; tab = 1 }, text = { Text("扫码登录") })
         }
         Spacer(Modifier.height(24.dp))
         if (tab == 0) {
-            OutlinedTextField(phone, { phone = it.filter { c -> c in '0'..'9' }.take(11); code = ""; model.smsLogin.phoneChanged(phone) }, Modifier.fillMaxWidth(), label = { Text("手机号") }, prefix = { Text("+86  ") },
+            OutlinedTextField(phone, { phone = it.filter { c -> c in '0'..'9' }.take(11); code = ""; model.smsLogin.phoneChanged(phone) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), label = { Text("手机号") }, prefix = { Text("+86  ") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true)
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, Modifier.weight(1f), label = { Text("验证码") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
+                OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, Modifier.weight(1f), shape = RoundedCornerShape(16.dp), label = { Text("验证码") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true)
                 TextButton(onClick = { keyboard?.hide(); model.requestSms(phone) }, enabled = phone.length == 11 && !state.busy && !state.sms.busy && state.sms.cooldown == 0) { Text(if (state.sms.busy) "请求中…" else if (state.sms.cooldown > 0) "${state.sms.cooldown}s" else "获取验证码") }
             }
             if (state.sms.status.isNotBlank()) Text(state.sms.status, Modifier.fillMaxWidth().padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 color = if (state.sms.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(24.dp))
-            Button(onClick = { keyboard?.hide(); model.loginSms(phone, code) }, enabled = code.length >= 4 && state.sms.canSubmit && !state.sms.busy && !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(if (state.sms.busy) "请稍候…" else "登录米游社账号") }
-            Text("账号验证由米游社提供。若提示安全验证，请按页面引导完成。", Modifier.padding(top = 16.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { keyboard?.hide(); model.loginSms(phone, code) }, enabled = code.length >= 4 && state.sms.canSubmit && !state.sms.busy && !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(if (state.sms.busy) "请稍候…" else "登录") }
+            Text("账号验证由米游社提供", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             state.qrBitmap?.let { bitmap ->
                 Image(bitmap.asImageBitmap(), "米游社登录二维码", Modifier.sizeIn(maxWidth = 280.dp, maxHeight = 280.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)))
@@ -227,31 +260,31 @@ import java.util.Locale
 
 @Composable private fun ChatList(state: AppState, model: ChatViewModel, settings: () -> Unit) {
     var managing by remember { mutableStateOf<Chat?>(null) }
-    if (state.chats.isEmpty()) Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+    var remark by remember { mutableStateOf<Chat?>(null) }
+    remark?.let { chat -> RemarkDialog(chat, { remark = null }) { model.setRemark(chat,it,state.accountId) } }
+    if (state.chats.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.TopCenter)) { Verse() }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Outlined.Forum, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
             Text("对话会出现在这里", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge)
             Text("首次同步可能需要一点时间", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { model.refresh() }, enabled = !state.busy) { Text("同步聊天") }
         }
-    } else LazyColumn(Modifier.fillMaxSize()) {
+    } else LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        item { Surface(color = MaterialTheme.colorScheme.background) { Verse() } }
         if (!state.syncEnabled) item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("后台消息提醒未开启", Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = settings) { Text("开启提醒", fontSize = 12.sp) }
             }
         }
-        item { Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp,vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
-            Text("消息",style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp)); Text(state.chats.size.toString(),style = MaterialTheme.typography.labelMedium,color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } }
         items(state.chats, key = { it.id }) { chat ->
             ListItem(modifier = Modifier.animateItem(fadeInSpec = tween(YunjianMotion.SHORT),placementSpec = tween(YunjianMotion.PAGE)).combinedClickable(onClick = { model.open(chat) },onLongClick = { managing = chat },onLongClickLabel = "会话设置").padding(vertical = 3.dp),
                 colors = ListItemDefaults.colors(containerColor = if (chat.pinned) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface),
-                leadingContent = { Avatar(chat.name,chat.avatar,50) }, headlineContent = { Text(chat.name,style = MaterialTheme.typography.titleMedium,maxLines = 1,overflow = TextOverflow.Ellipsis) },
+                leadingContent = { Avatar(chat.displayName,chat.avatar,50) }, headlineContent = { Text(chat.displayName,style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.SemiBold,maxLines = 1,overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text(chat.preview,style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurfaceVariant,maxLines = 1,overflow = TextOverflow.Ellipsis,modifier = Modifier.padding(top = 3.dp)) },
                 trailingContent = { Column(horizontalAlignment = Alignment.End,verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(timeText(chat.updatedAt,short = true),style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(timeText(chat.updatedAt,short = true),style = MaterialTheme.typography.labelSmall,color = if (chat.unread > 0 && !chat.muted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp),verticalAlignment = Alignment.CenterVertically) {
                         if (chat.pinned) Icon(Icons.Outlined.PushPin,"已置顶",Modifier.size(14.dp),tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (chat.muted) Icon(Icons.Outlined.NotificationsOff,"已免打扰",Modifier.size(14.dp),tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -261,8 +294,12 @@ import java.util.Locale
             HorizontalDivider(Modifier.padding(start = 88.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
         }
     }
-    managing?.let { chat -> AlertDialog(onDismissRequest = { managing = null },title = { Text(chat.name) },text = {
+    managing?.let { chat -> AlertDialog(onDismissRequest = { managing = null },title = { Text(chat.displayName) },text = {
         Column {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { managing = null; remark = chat },verticalAlignment = Alignment.CenterVertically) {
+                Text("联系人备注",Modifier.weight(1f))
+                Icon(Icons.Outlined.Edit,"编辑备注",tint = MaterialTheme.colorScheme.primary)
+            }
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) { Text("置顶会话",Modifier.weight(1f)); Switch(chat.pinned,{ model.setOptions(chat,pinned = it); managing = null }) }
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) { Text("消息免打扰",Modifier.weight(1f)); Switch(chat.muted,{ model.setOptions(chat,muted = it); managing = null }) }
             Text("这些设置只保存在当前账号的这台设备上。",fontSize = 12.sp,color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -285,21 +322,32 @@ import java.util.Locale
     var emoji by remember { mutableStateOf(false) }
     var previewImage by remember { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
-    val showLatest by remember { derivedStateOf { list.firstVisibleItemIndex > 3 } }
+    val showLatest by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
     val coroutine = rememberCoroutineScope()
     val sendInteraction = remember { MutableInteractionSource() }
     val sendPressed by sendInteraction.collectIsPressedAsState()
     val sendScale = animateFloatAsState(if (sendPressed) 0.94f else 1f,tween(YunjianMotion.FEEDBACK),label = "发送按压")
     fun sendDraft() { val value = draft; if (value.isNotBlank() && !state.busy) { model.send(value); draft = "" } }
+    var highlight by remember(chat.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(highlight) {
+        if (highlight != null) { kotlinx.coroutines.delay(2000); highlight = null }
+    }
     LaunchedEffect(state.messages.lastOrNull()?.key) {
-        if (state.focusMessage == null && list.firstVisibleItemIndex < 3) list.animateScrollToItem(0)
+        if (state.focusMessage == null && highlight == null && list.firstVisibleItemIndex == 0) list.animateScrollToItem(0)
     }
     LaunchedEffect(state.focusMessage,state.messages.size) {
         val target = state.focusMessage ?: return@LaunchedEffect
         val index = state.messages.asReversed().indexOfFirst { it.key == target }
-        if (index >= 0) { list.scrollToItem(index); model.consumeFocus() }
+        if (index >= 0) { list.scrollToItem(index, -list.layoutInfo.viewportSize.height / 3); highlight = target; model.consumeFocus() }
     }
     Column(Modifier.fillMaxSize().imePadding()) {
+        state.jumpPages?.let { pages ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp),strokeWidth = 2.dp)
+                Text("正在查找 · 已读取 ${pages} 页",Modifier.weight(1f).padding(start = 10.dp),style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = model::cancelJump) { Text("取消") }
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
         ConversationBackground(background)
         LazyColumn(state = list, reverseLayout = true, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -308,7 +356,8 @@ import java.util.Locale
                 val own = message.senderId == state.accountId
                 val previous = messages.getOrNull(index+1)
                 val timeGroup = startsTimeGroup(previous,message)
-                Column(Modifier.fillMaxWidth().animateItem(fadeInSpec = tween(YunjianMotion.SHORT),placementSpec = tween(YunjianMotion.PAGE),fadeOutSpec = null)) {
+                val glow by animateColorAsState(if (message.key == highlight) MaterialTheme.colorScheme.primary.copy(alpha = .19f) else Color.Transparent,label = "定位消息")
+                Column(Modifier.fillMaxWidth().background(glow,RoundedCornerShape(14.dp)).animateItem(fadeInSpec = tween(YunjianMotion.SHORT),placementSpec = tween(YunjianMotion.PAGE),fadeOutSpec = null)) {
                     if (timeGroup) Box(Modifier.fillMaxWidth().padding(top = 12.dp,bottom = 14.dp),contentAlignment = Alignment.Center) {
                         Surface(color = MaterialTheme.colorScheme.background.copy(alpha = if (background != null) 0.94f else 0f),shape = RoundedCornerShape(8.dp)) {
                             Text(timeText(message.time),Modifier.padding(horizontal = 8.dp,vertical = 3.dp),style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -319,7 +368,7 @@ import java.util.Locale
             }
             item {
                 Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    TextButton(onClick = { model.older() }, enabled = !state.busy && !state.endReached) {
+                    TextButton(onClick = { model.older() }, enabled = !state.busy && !state.endReached && state.jumpPages == null) {
                         Text(if (state.endReached) "已加载到最早记录" else "加载更早消息", fontSize = 13.sp)
                     }
                 }
@@ -332,7 +381,7 @@ import java.util.Locale
             }
         }
         Surface(color = MaterialTheme.colorScheme.surface) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp,vertical = 8.dp),verticalAlignment = Alignment.Bottom,horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp,vertical = 8.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(onClick = chooseImage, enabled = !state.busy) { Icon(Icons.Outlined.AddPhotoAlternate, "图片与拍照") }
                 TextField(draft,{ draft = it },Modifier.weight(1f).heightIn(min = 52.dp,max = 160.dp),placeholder = { Text("发送消息",style = MaterialTheme.typography.bodyMedium) },
                     shape = RoundedCornerShape(18.dp),maxLines = 5,keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),keyboardActions = KeyboardActions(onSend = { sendDraft() }),
@@ -351,7 +400,7 @@ import java.util.Locale
 @Composable private fun MessageBubble(message: Message, own: Boolean, chat: Chat, self: AccountSummary?, emoticons: List<Emoticon>, retry: (Message) -> Unit, cancelImage: (Message) -> Unit, preview: (String) -> Unit, reconcile: () -> Unit, showAvatar: Boolean, hasBackground: Boolean) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            if (!own) { if (showAvatar) Avatar(chat.name,chat.avatar,30) else Spacer(Modifier.width(30.dp)) }
+            if (!own) { if (showAvatar) Avatar(chat.displayName,chat.avatar,30) else Spacer(Modifier.width(30.dp)) }
             val maxBubble = ((LocalConfiguration.current.screenWidthDp - 76).dp).coerceIn(80.dp,310.dp)
             Surface(shape = RoundedCornerShape(topStart = if (own) 18.dp else 6.dp,topEnd = if (own) 6.dp else 18.dp,bottomStart = 18.dp,bottomEnd = 18.dp),
                 color = if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,modifier = Modifier.widthIn(max = maxBubble)) {

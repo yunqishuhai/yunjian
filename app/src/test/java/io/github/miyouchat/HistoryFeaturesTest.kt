@@ -8,6 +8,13 @@ import java.time.Instant
 import java.time.ZoneId
 
 class HistoryFeaturesTest {
+    @Test fun remarkNeverOverwritesTheServerNickname() {
+        val chat = Chat("chat","other","原昵称","","",0,0,remark = "小云")
+        val refreshed = chat.copy(name = "新昵称")
+        assertEquals("小云",refreshed.displayName)
+        assertEquals("新昵称",refreshed.copy(remark = "  ").displayName)
+        assertEquals("原昵称",chat.name)
+    }
     @Test fun endDateIncludesEntireLocalDay() {
         val range = HistoryDates.range("2026-10-25","2026-10-25",ZoneId.of("Asia/Shanghai"))
         assertEquals(Instant.parse("2026-10-24T16:00:00Z").toEpochMilli(),range.first)

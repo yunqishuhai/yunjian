@@ -30,6 +30,32 @@ class HistoryDatabaseTest {
         do { val page = db.search("a",HistoryFilter(),next); all += page.hits.map { it.message.id }; next = page.next } while (next != null)
         assertEquals(105,all.size); assertEquals(105,all.toSet().size)
     }
+    @Test fun remarksArePrivateAndIndependentOfProfileUpdates() {
+        val chat = Chat("chat","target","原昵称","","",1000,1)
+        db.saveChats("a",listOf(chat)); db.saveChats("b",listOf(chat))
+        db.setRemark("a","chat","  小云  ")
+        db.setOptions("a","chat",true,true)
+        db.saveChats("a",listOf(chat.copy(name = "新昵称")))
+        db.saveMessages("a",listOf(message("1","hello")))
+        assertEquals("小云",db.chats("a").single().displayName)
+        assertEquals("小云",db.search("a",HistoryFilter()).hits.single().chatName)
+        assertEquals("原昵称",db.chats("b").single().displayName)
+        db.setRemark("a","chat","  ")
+        assertEquals("新昵称",db.chats("a").single().displayName)
+        assertTrue(db.chats("a").single().muted)
+        db.setRemark("a","chat","小云")
+        db.clearAccount("a"); db.saveChats("a",listOf(chat))
+        assertEquals("原昵称",db.chats("a").single().displayName)
+    }
+    @Test fun dayJumpFindsFirstConfirmedMessageAndExcludesNextMidnight() {
+        db.saveMessages("a",listOf(message("1","before",999),message("2","first",1000),
+            message("3","second",1500), message("4","next day",2000)))
+        assertTrue(db.reachedDay("a","chat",1000))
+        assertEquals("2",db.firstOnDay("a","chat",1000,2000))
+        assertNull(db.firstOnDay("a","chat",1501,2000))
+        assertNull(db.firstOnDay("b","chat",1000,2000))
+        assertNull(db.firstOnDay("a","elsewhere",1000,2000))
+    }
     @Test fun pinAndMuteSurviveServerRefreshAndStayAccountScoped() {
         val old = Chat("chat","target","Name","","",1000,1)
         db.saveChats("a",listOf(old,old.copy(id = "newer",updatedAt = 2000)))

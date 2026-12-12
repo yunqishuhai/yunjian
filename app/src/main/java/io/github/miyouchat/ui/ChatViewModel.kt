@@ -31,6 +31,7 @@ data class AppState(val loggedIn: Boolean = false, val chats: List<Chat> = empty
                     val accountId: String = "", val accounts: List<AccountSummary> = emptyList(), val authExpired: Boolean = false,
                     val profilesLoading: Boolean = false, val profilesError: String? = null,
                     val history: HistoryState = HistoryState(), val archive: ArchiveState = ArchiveState(), val focusMessage: String? = null,
+                    val jumpPages: Int? = null,
                     val backgrounds: ChatBackgrounds = ChatBackgrounds(), val backgroundBusy: Boolean = false, val backgroundError: String? = null)
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
@@ -49,6 +50,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private var pollJob: Job? = null
     private var searchJob: Job? = null
     private var historyJob: Job? = null
+    private var jumpJob: Job? = null
     private var archiveJob: Job? = null
     private var customJob: Job? = null
     private var profileJob: Job? = null
@@ -124,11 +126,47 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         repository.sync(); mutable.value.active?.let { repository.refreshChat(it.id) }
     }
     fun open(chat: Chat) {
+        cancelJump()
         repository.activeChat = chat.id
-        mutable.update { it.copy(active = chat, messages = emptyList(), endReached = false) }
+        mutable.update { it.copy(active = chat, messages = emptyList(), endReached = false, focusMessage = null) }
         work { loadLocal(); repository.refreshChat(chat.id) }
     }
-    fun back() { repository.activeChat = null; mutable.update { it.copy(active = null, messages = emptyList()) } }
+    fun back() { cancelJump(); repository.activeChat = null; mutable.update { it.copy(active = null, messages = emptyList(), focusMessage = null) } }
+
+    fun setRemark(chat: Chat, value: String, owner: String) = work {
+        if (owner == accountId) withContext(Dispatchers.IO) { repository.database.setRemark(owner, chat.id, value) }
+    }
+
+    fun cancelJump() {
+        jumpJob?.cancel()
+        jumpJob = null
+        mutable.update { it.copy(jumpPages = null) }
+    }
+
+    fun jumpToDate(date: String) {
+        val chat = mutable.value.active ?: return
+        val owner = mutable.value.accountId
+        cancelJump()
+        jumpJob = viewModelScope.launch {
+            mutable.update { it.copy(jumpPages = 0, error = null, focusMessage = null) }
+            try {
+                val key = repository.locateDay(owner,chat.id,date) { count -> mutable.update { it.copy(jumpPages = count) } }
+                loadLocal()
+                ensureActive()
+                if (accountId == owner && mutable.value.active?.id == chat.id) {
+                    mutable.update { it.copy(focusMessage = key, error = if (key == null) "这一天没有聊天记录" else null) }
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (e: Exception) {
+                val reason = when (e) {
+                    is ChatRepository.HistoryLimit -> "已加载 100 页，再次选择该日期可继续"
+                    is ApiFailure -> e.message
+                    else -> "查找中断，请检查网络后重试"
+                }
+                mutable.update { it.copy(error = reason) }
+            } finally { if (isActive) mutable.update { it.copy(jumpPages = null) } }
+        }
+    }
     fun setOptions(chat: Chat, pinned: Boolean = chat.pinned, muted: Boolean = chat.muted) = work { repository.setChatOptions(chat,pinned,muted) }
     fun setBackground(uri: Uri?, chat: String?, expectedAccount: String) = viewModelScope.launch {
         operationMutex.withLock {
@@ -239,6 +277,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     private suspend fun stopAccountWork() {
+        jumpJob?.cancelAndJoin()
         smsLogin.reset()
         pendingArchive = null
         qrJob?.cancelAndJoin(); pollJob?.cancelAndJoin(); historyJob?.cancelAndJoin(); archiveJob?.cancelAndJoin(); searchJob?.cancelAndJoin(); customJob?.cancelAndJoin()

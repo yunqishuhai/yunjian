@@ -27,6 +27,7 @@ struct Login: View {
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .accessibilityHidden(true)
                     Text("云笺").font(.largeTitle.bold())
+                    Verse(centered: true).padding(.bottom, 6)
                     Picker("登录方式", selection: $scan) {
                         Text("手机号登录").tag(false)
                         Text("扫码登录").tag(true)
@@ -47,7 +48,7 @@ struct Login: View {
                 }.padding(24).frame(maxWidth: 480).frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Color.ink.opacity(0.055).ignoresSafeArea())
             .onChange(of: scan) { _ in image = nil; status = ""; round = 0 }
             .fullScreenCover(item: $challenge) { item in
                 NavigationStack {
@@ -80,7 +81,7 @@ struct Login: View {
             }
             Button { start(true) } label: {
                 Text("登录").frame(maxWidth: .infinity)
-            }.buttonStyle(.borderedProminent).controlSize(.large).disabled(action.isEmpty || code.isEmpty)
+            }.buttonStyle(.borderedProminent).tint(Color(red: 0.22, green: 0.39, blue: 0.54)).controlSize(.large).disabled(action.isEmpty || code.isEmpty)
         }.keyboardType(.numberPad).disabled(busy).padding(20)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
     }

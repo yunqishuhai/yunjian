@@ -32,3 +32,22 @@ final class CoreTests: XCTestCase {
         XCTAssertThrowsError(try Challenge(input.replacingOccurrences(of:"sample",with:"</script>")))
     }
 }
+    func testDayJumpUsesFirstMessageAndExclusiveEnd() {
+        let day = DateInterval(start: Date(timeIntervalSince1970: 1000), duration: 100)
+        let before = Message(["message_id":"1", "send_time":999])
+        let first = Message(["message_id":"2", "send_time":1000])
+        let later = Message(["message_id":"3", "send_time":1010])
+        let after = Message(["message_id":"4", "send_time":1100])
+        XCTAssertEqual(Reading.lookup([later,after], day: day, hasMore: true), .earlier)
+        XCTAssertEqual(Reading.lookup([before,after], day: day, hasMore: true), .empty)
+        XCTAssertEqual(Reading.lookup([first,later], day: day, hasMore: true), .found("2"))
+        XCTAssertEqual(Reading.lookup([later], day: day, hasMore: false), .found("3"))
+    }
+
+    func testLocalRemarks() {
+        XCTAssertNotEqual(Reading.remarkKey(account:"a",chat:"b.c"), Reading.remarkKey(account:"a.b",chat:"c"))
+        XCTAssertEqual(Reading.clean("  小云  "), "小云")
+        XCTAssertEqual(Reading.clean("   "), "")
+        XCTAssertEqual(Reading.clean(String(repeating: "🌙", count: 33)).count, 32)
+    }
+

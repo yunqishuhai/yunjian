@@ -1,7 +1,7 @@
 name: iOS preview
 on:
   push:
-    paths: ['ios/**', '.github/workflows/ios.yml', 'protocol.properties', '**/yunjian_icon.webp']
+    paths: ['ios/**', '.github/workflows/ios.yml', 'protocol.properties', '**/yunjian_icon.webp', 'app/src/main/assets/verses.txt']
   workflow_dispatch:
 permissions:
   contents: read

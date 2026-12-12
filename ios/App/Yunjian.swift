@@ -59,7 +59,7 @@ struct Yunjian: App {
                     Login { change($0) }
                 }
             }
-            .tint(.blue)
+            .tint(.ink)
             .overlay { if phase == .background { Color(uiColor: .systemBackground).ignoresSafeArea() } }
             .alert("无法访问钥匙串，请解锁后重试", isPresented: $error) { Button("好") {} }
         }
